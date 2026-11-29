@@ -5,11 +5,18 @@ import pytest
 from google.adk.agents.invocation_context import InvocationContext
 from google.adk.sessions import InMemorySessionService, Session
 from google.adk.tools import FunctionTool, ToolContext
-from job_intelligence.agent import root_agent
 from job_intelligence.tools import build_get_job_tool, build_search_jobs_tool
 
 
-def test_agent_registers_get_job_and_search_jobs():
+@pytest.fixture
+def root_agent(monkeypatch):
+    monkeypatch.setenv("JOB_REPOSITORY_BACKEND", "fixture")
+    from job_intelligence.agent import root_agent
+
+    return root_agent
+
+
+def test_agent_registers_get_job_and_search_jobs(root_agent):
     assert root_agent.name == "job_intelligence"
     assert [tool.__name__ for tool in root_agent.tools] == ["get_job", "search_jobs"]
 
@@ -38,7 +45,7 @@ def test_get_job_tool_returns_json(fixture_repository, job_id, expected):
 
 
 @pytest.fixture
-def tool_context():
+def tool_context(root_agent):
     return ToolContext(
         InvocationContext(
             agent=root_agent,

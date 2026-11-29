@@ -19,7 +19,16 @@ _LEVELS = {
     "ERROR": logging.ERROR,
     "CRITICAL": logging.CRITICAL,
 }
-_METADATA = ("tool", "status", "outcome", "duration_ms", "error_code", "exception_type")
+_METADATA = (
+    "tool",
+    "operation",
+    "status",
+    "outcome",
+    "duration_ms",
+    "row_count",
+    "error_code",
+    "exception_type",
+)
 _SAFE_EXCEPTION_TYPES = (
     FileNotFoundError,
     OSError,

@@ -1,7 +1,6 @@
-from collections.abc import Iterable
 from dataclasses import dataclass
 from time import perf_counter_ns
-from typing import Protocol
+from typing import ClassVar, Protocol
 
 from .logging_config import elapsed_ms, logger
 
@@ -21,11 +20,27 @@ class Job:
 class JobRepository(Protocol):
     def get_by_id(self, job_id: str) -> Job | None: ...
 
-    def list_jobs(self) -> Iterable[Job]: ...
+    def search(
+        self, terms: tuple[str, ...], location: str, limit: int
+    ) -> list[Job]: ...
 
 
 class InvalidSearchLimit(ValueError):
     """The requested limit is outside the supported search range."""
+
+
+class RepositoryQueryError(RuntimeError):
+    """A repository failure with a message safe to return from a tool."""
+
+    _MESSAGES: ClassVar[dict[str, str]] = {
+        "repository_permission_denied": "The job catalog could not be accessed.",
+        "repository_timeout": "The job catalog query timed out. Please try again.",
+        "repository_query_failed": "The job catalog query could not be completed.",
+    }
+
+    def __init__(self, code: str) -> None:
+        self.code = code
+        super().__init__(self._MESSAGES[code])
 
 
 def lookup_job(repository: JobRepository, job_id: str) -> Job | None:
@@ -50,19 +65,14 @@ def lookup_job(repository: JobRepository, job_id: str) -> Job | None:
 def search_jobs(
     repository: JobRepository, keywords: str = "", location: str = "", limit: int = 10
 ) -> list[Job]:
+    validate_search_limit(limit)
+    return repository.search(
+        tuple(keywords.casefold().split()), location.strip().casefold(), limit
+    )
+
+
+def validate_search_limit(limit: int) -> None:
     if type(limit) is not int or not 1 <= limit <= _MAX_SEARCH_LIMIT:
         raise InvalidSearchLimit(
             f"limit must be an integer between 1 and {_MAX_SEARCH_LIMIT}."
         )
-
-    terms = keywords.casefold().split()
-    location_filter = location.strip().casefold()
-    matches = []
-    for job in repository.list_jobs():
-        if location_filter not in job.location.casefold():
-            continue
-        title = job.title.casefold()
-        description = (job.description or "").casefold()
-        if all(term in title or term in description for term in terms):
-            matches.append(job)
-    return sorted(matches, key=lambda job: job.job_id)[:limit]

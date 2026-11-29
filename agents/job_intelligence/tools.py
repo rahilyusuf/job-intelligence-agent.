@@ -1,7 +1,13 @@
 from collections.abc import Callable
 from time import perf_counter_ns
 
-from .jobs import InvalidSearchLimit, Job, JobRepository, lookup_job
+from .jobs import (
+    InvalidSearchLimit,
+    Job,
+    JobRepository,
+    RepositoryQueryError,
+    lookup_job,
+)
 from .jobs import search_jobs as search_repository_jobs
 from .logging_config import elapsed_ms, logger, safe_exception_type
 
@@ -18,8 +24,8 @@ def _job_result(job: Job) -> dict[str, str]:
 
 def build_get_job_tool(
     repository: JobRepository,
-) -> Callable[[str], dict[str, dict[str, str] | None]]:
-    def get_job(job_id: str) -> dict[str, dict[str, str] | None]:
+) -> Callable[[str], dict[str, dict[str, str] | str | None]]:
+    def get_job(job_id: str) -> dict[str, dict[str, str] | str | None]:
         """Look up a job by its case-sensitive ID.
 
         Args:
@@ -34,6 +40,8 @@ def build_get_job_tool(
         try:
             job = lookup_job(repository, job_id)
             result = {"job": _job_result(job) if job is not None else None}
+        except RepositoryQueryError as error:
+            return {"error_code": error.code, "error": str(error)}
         except Exception as error:
             logger.error(
                 "tool.failed",
@@ -69,7 +77,7 @@ def build_search_jobs_tool(
     def search_jobs(
         keywords: str = "", location: str = "", limit: int = 10
     ) -> dict[str, int | str | list[dict[str, str]]]:
-        """Find jobs in the local fixture by keywords and location.
+        """Find jobs in the catalog by keywords and location.
 
         Args:
             keywords: Space-separated terms. Each must appear in the title or description.
@@ -97,6 +105,8 @@ def build_search_jobs_tool(
                 },
             )
             return {"error_code": "invalid_limit", "error": str(error)}
+        except RepositoryQueryError as error:
+            return {"error_code": error.code, "error": str(error)}
         except Exception as error:
             logger.error(
                 "tool.failed",

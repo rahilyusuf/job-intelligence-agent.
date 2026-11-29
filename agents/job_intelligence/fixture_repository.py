@@ -1,5 +1,4 @@
 import json
-from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -31,5 +30,13 @@ class FixtureJobRepository:
     def get_by_id(self, job_id: str) -> Job | None:
         return self._jobs.get(job_id)
 
-    def list_jobs(self) -> Iterable[Job]:
-        return self._jobs.values()
+    def search(self, terms: tuple[str, ...], location: str, limit: int) -> list[Job]:
+        matches = []
+        for job in self._jobs.values():
+            if location not in job.location.casefold():
+                continue
+            title = job.title.casefold()
+            description = (job.description or "").casefold()
+            if all(term in title or term in description for term in terms):
+                matches.append(job)
+        return sorted(matches, key=lambda job: job.job_id)[:limit]

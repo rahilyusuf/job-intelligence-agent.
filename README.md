@@ -1,7 +1,8 @@
 # Job Intelligence Agent
 
-A Google ADK agent for conversational job intelligence. It searches a local job
-catalog by keyword and location and looks up records by their exact job IDs.
+A Google ADK agent for conversational job intelligence. It searches a job catalog
+by keyword and location and looks up records by their exact job IDs. The default
+catalog is the local fixture.
 
 ## Set up on Windows
 
@@ -55,6 +56,34 @@ GOOGLE_CLOUD_LOCATION=global
 
 Set up Application Default Credentials with `gcloud auth application-default login`
 and restart ADK after editing `.env`. [ADK Google Cloud setup](https://adk.dev/get-started/google-cloud/)
+
+## Use the read-only BigQuery catalog
+
+Add these settings to the `.env` that ADK loads for this agent, then restart it.
+Set `JOB_REPOSITORY_BACKEND=fixture` or omit that setting to use the local catalog.
+
+```dotenv
+JOB_REPOSITORY_BACKEND=bigquery
+BQ_PROJECT_ID=agentic-job-harvester-v2
+BQ_DATASET=job_intelligence
+BQ_TABLE=raw_job_postings
+BQ_LOCATION=US
+BQ_MAX_BYTES_BILLED=20971520
+BQ_QUERY_TIMEOUT_SECONDS=10
+```
+
+BigQuery uses Application Default Credentials independently of the model's
+authentication settings. For local development, use `gcloud auth application-default
+login`. For a hosted runtime, attach a dedicated service account with BigQuery
+Job User on the query project and BigQuery Data Viewer on the approved table.
+The configured project is both the table project and the query project.
+[Application Default Credentials](https://docs.cloud.google.com/docs/authentication/application-default-credentials)
+· [BigQuery IAM roles](https://docs.cloud.google.com/bigquery/docs/access-control)
+
+The default query budget is 20 MiB in bytes billed and the default timeout is
+10 seconds. Broad text searches can scan retained partitions even when few
+results are returned. A query over budget returns a safe catalog error. Stored
+postings may no longer be open.
 
 ## Run locally
 

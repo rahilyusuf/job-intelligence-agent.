@@ -1,22 +1,22 @@
-from dataclasses import replace
+from dataclasses import asdict, replace
+from unittest.mock import Mock
 
 import pytest
-from job_intelligence.jobs import InvalidSearchLimit, Job, lookup_job, search_jobs
-
-
-class SearchCatalog:
-    def __init__(self, jobs):
-        self.jobs = jobs
-
-    def list_jobs(self):
-        return iter(self.jobs)
+from job_intelligence.jobs import (
+    InvalidSearchLimit,
+    Job,
+    JobRepository,
+    lookup_job,
+    search_jobs,
+)
 
 
 @pytest.fixture
-def search_catalog(fixture_repository):
-    first, second = fixture_repository.list_jobs()
+def search_catalog(fixture_repository, load_fixture):
+    first = fixture_repository.get_by_id("JOB-001")
+    second = fixture_repository.get_by_id("JOB-002")
     first = replace(first, description="Build data pipelines with PostgreSQL.")
-    return SearchCatalog([second, first])
+    return load_fixture([asdict(second), asdict(first)])
 
 
 def test_lookup_job_trims_whitespace(fixture_repository):
@@ -81,10 +81,10 @@ def test_search_filters(search_catalog, keywords, location, expected_ids):
     assert [job.job_id for job in results] == expected_ids
 
 
-def test_search_sorts_before_applying_limits(fixture_repository):
-    job = next(iter(fixture_repository.list_jobs()))
-    repository = SearchCatalog(
-        [replace(job, job_id=f"JOB-{index:03}") for index in range(25, 0, -1)]
+def test_search_sorts_before_applying_limits(fixture_repository, load_fixture):
+    job = fixture_repository.get_by_id("JOB-001")
+    repository = load_fixture(
+        [asdict(replace(job, job_id=f"JOB-{index:03}")) for index in range(25, 0, -1)]
     )
 
     for limit in (1, 10, 20):
@@ -97,5 +97,7 @@ def test_search_sorts_before_applying_limits(fixture_repository):
 
 @pytest.mark.parametrize("limit", [0, -1, 21, True, 1.5, 2.0, "2", None])
 def test_search_rejects_invalid_limits_before_reading_repository(limit):
+    repository = Mock(spec=JobRepository)
     with pytest.raises(InvalidSearchLimit, match="integer between 1 and 20"):
-        search_jobs(SearchCatalog(None), limit=limit)
+        search_jobs(repository, limit=limit)
+    repository.search.assert_not_called()

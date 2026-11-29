@@ -219,16 +219,13 @@ def test_failure_is_sanitized_and_reraised(
     ],
 )
 def test_search_logs_sanitized_outcome(
-    monkeypatch, capsys, keywords, limit, outcome, severity
+    monkeypatch, capsys, load_fixture, keywords, limit, outcome, severity
 ):
-    class Repository:
-        def list_jobs(self):
-            return [_SENSITIVE_JOB]
-
+    repository = load_fixture([asdict(_SENSITIVE_JOB)])
     monkeypatch.setenv("LOG_FORMAT", "json")
     configure_logging()
 
-    result = build_search_jobs_tool(Repository())(keywords, "private-location", limit)
+    result = build_search_jobs_tool(repository)(keywords, "private-location", limit)
     output = capsys.readouterr().err
     started, terminal = [json.loads(line) for line in output.splitlines()]
     assert started["event"] == "tool.started"
@@ -253,7 +250,7 @@ def test_search_logs_sanitized_outcome(
 
 def test_search_logs_repository_failure_and_reraises(monkeypatch, capsys):
     class Repository:
-        def list_jobs(self):
+        def search(self, terms, location, limit):
             raise error
 
     monkeypatch.setenv("LOG_FORMAT", "json")
