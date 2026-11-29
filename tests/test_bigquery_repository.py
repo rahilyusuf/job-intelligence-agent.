@@ -1,5 +1,6 @@
 import json
 import logging
+from dataclasses import asdict
 from io import StringIO
 from unittest.mock import Mock
 
@@ -8,7 +9,6 @@ from google.api_core import exceptions as api_errors
 from google.auth.exceptions import DefaultCredentialsError, RefreshError, TransportError
 from google.cloud import bigquery
 from job_intelligence.bigquery_repository import BigQueryJobRepository
-from job_intelligence.fixture_repository import FixtureJobRepository
 from job_intelligence.jobs import (
     InvalidSearchLimit,
     Job,
@@ -92,15 +92,17 @@ def test_unknown_and_blank_id_keep_lookup_response(repository, client):
     ],
 )
 def test_mocked_search_preserves_response_contract_and_binds_parameters(
-    repository, client, fixture_repository, keywords, location, limit, expected_ids
+    repository, client, sample_jobs, keywords, location, limit, expected_ids
 ):
-    client.query.return_value.result.return_value = [
-        build_get_job_tool(fixture_repository)(job_id)["job"] for job_id in expected_ids
-    ]
-    args = (keywords, location, limit)
-    assert build_search_jobs_tool(repository)(*args) == build_search_jobs_tool(
-        fixture_repository
-    )(*args)
+    rows = [asdict(job) for job in sample_jobs if job.job_id in expected_ids]
+    client.query.return_value.result.return_value = rows
+    assert build_search_jobs_tool(repository)(keywords, location, limit) == {
+        "count": len(expected_ids),
+        "jobs": [
+            {key: value for key, value in row.items() if key != "description"}
+            for row in rows
+        ],
+    }
 
     sql = client.query.call_args.args[0]
     params = _parameters(client)
@@ -184,7 +186,6 @@ def test_invalid_configuration_is_rejected_before_constructing_client(
 
 @pytest.fixture
 def bigquery_environment(monkeypatch):
-    monkeypatch.delenv("JOB_REPOSITORY_BACKEND", raising=False)
     for name, value in {
         "BQ_PROJECT_ID": "test-project",
         "BQ_DATASET": "job_intelligence",
@@ -196,51 +197,27 @@ def bigquery_environment(monkeypatch):
         monkeypatch.setenv(name, value)
 
 
-@pytest.fixture
-def fixture_constructor(monkeypatch):
-    constructor = Mock(side_effect=AssertionError("Unexpected fixture fallback"))
-    monkeypatch.setattr("job_intelligence.repository.FixtureJobRepository", constructor)
-    return constructor
-
-
 @pytest.mark.usefixtures("bigquery_environment")
-@pytest.mark.parametrize("backend", [None, "bigquery"])
-def test_backend_selection_defaults_to_bigquery(
-    monkeypatch, client, fixture_constructor, backend
+@pytest.mark.parametrize(
+    ("use_defaults", "expected_bytes", "expected_timeout"),
+    [(False, 19_000_000, "7000"), (True, 20 * 1024 * 1024, "10000")],
+)
+def test_create_repository_constructs_bigquery_with_query_limits(
+    monkeypatch, client, use_defaults, expected_bytes, expected_timeout
 ):
     constructor = Mock(return_value=client)
     monkeypatch.setattr(bigquery, "Client", constructor)
-    if backend is not None:
-        monkeypatch.setenv("JOB_REPOSITORY_BACKEND", backend)
+    if use_defaults:
+        monkeypatch.delenv("BQ_MAX_BYTES_BILLED")
+        monkeypatch.delenv("BQ_QUERY_TIMEOUT_SECONDS")
 
     repository = create_job_repository()
     assert isinstance(repository, BigQueryJobRepository)
     constructor.assert_called_once_with(project="test-project")
-    fixture_constructor.assert_not_called()
     repository.search((), "", 1)
-    assert client.query.call_args.kwargs["job_config"].maximum_bytes_billed == 19000000
-    assert (
-        client.query.call_args.kwargs["job_config"].to_api_repr()["jobTimeoutMs"]
-        == "7000"
-    )
-
-
-def test_explicit_fixture_bypasses_bigquery_configuration_and_credentials(monkeypatch):
-    constructor = Mock(side_effect=DefaultCredentialsError("unavailable"))
-    monkeypatch.setattr(bigquery, "Client", constructor)
-    monkeypatch.setenv("JOB_REPOSITORY_BACKEND", "fixture")
-    monkeypatch.delenv("BQ_PROJECT_ID", raising=False)
-    monkeypatch.setenv("BQ_MAX_BYTES_BILLED", "unused-invalid-budget")
-    monkeypatch.setenv("GOOGLE_APPLICATION_CREDENTIALS", "unavailable-credentials.json")
-
-    assert isinstance(create_job_repository(), FixtureJobRepository)
-    constructor.assert_not_called()
-
-
-def test_unknown_backend_is_rejected(monkeypatch):
-    monkeypatch.setenv("JOB_REPOSITORY_BACKEND", "unknown")
-    with pytest.raises(ValueError, match="JOB_REPOSITORY_BACKEND"):
-        create_job_repository()
+    config = client.query.call_args.kwargs["job_config"]
+    assert config.maximum_bytes_billed == expected_bytes
+    assert config.to_api_repr()["jobTimeoutMs"] == expected_timeout
 
 
 @pytest.mark.usefixtures("bigquery_environment")
@@ -248,7 +225,7 @@ def test_unknown_backend_is_rejected(monkeypatch):
     "setting", ["BQ_PROJECT_ID", "BQ_DATASET", "BQ_TABLE", "BQ_LOCATION"]
 )
 def test_missing_bigquery_configuration_fails_before_client_creation(
-    monkeypatch, fixture_constructor, setting
+    monkeypatch, setting
 ):
     constructor = Mock()
     monkeypatch.setattr(bigquery, "Client", constructor)
@@ -257,7 +234,6 @@ def test_missing_bigquery_configuration_fails_before_client_creation(
     with pytest.raises(ValueError, match=rf"{setting} is required"):
         create_job_repository()
     constructor.assert_not_called()
-    fixture_constructor.assert_not_called()
 
 
 @pytest.mark.usefixtures("bigquery_environment")
@@ -274,22 +250,17 @@ def test_missing_bigquery_configuration_fails_before_client_creation(
         ),
     ],
 )
-def test_bigquery_startup_failure_is_clear_and_does_not_fall_back(
-    monkeypatch, fixture_constructor, failure, message
-):
+def test_bigquery_startup_failure_is_clear(monkeypatch, failure, message):
     monkeypatch.setattr(bigquery, "Client", Mock(side_effect=failure))
     with pytest.raises(RuntimeError, match=message) as caught:
         create_job_repository()
 
     assert "private-" not in str(caught.value)
     assert caught.value.__suppress_context__
-    fixture_constructor.assert_not_called()
 
 
 @pytest.mark.usefixtures("bigquery_environment")
-def test_bigquery_query_failures_keep_the_selected_backend(
-    monkeypatch, client, fixture_constructor
-):
+def test_bigquery_query_failures_return_safe_tool_errors(monkeypatch, client):
     constructor = Mock(return_value=client)
     monkeypatch.setattr(bigquery, "Client", constructor)
     client.query.side_effect = api_errors.Forbidden("private-query-failure")
@@ -305,7 +276,6 @@ def test_bigquery_query_failures_keep_the_selected_backend(
     }
     assert client.query.call_count == 2
     constructor.assert_called_once()
-    fixture_constructor.assert_not_called()
 
 
 @pytest.fixture

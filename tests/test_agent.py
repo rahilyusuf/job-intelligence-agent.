@@ -1,24 +1,38 @@
 import asyncio
 import json
+from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from google.adk.agents.invocation_context import InvocationContext
+from google.adk.cli.utils.agent_loader import AgentLoader
 from google.adk.sessions import InMemorySessionService, Session
 from google.adk.tools import FunctionTool, ToolContext
+from job_intelligence.jobs import JobRepository
 from job_intelligence.tools import build_get_job_tool, build_search_jobs_tool
 
 
-@pytest.fixture
-def root_agent(monkeypatch):
-    monkeypatch.setenv("JOB_REPOSITORY_BACKEND", "fixture")
-    from job_intelligence.agent import root_agent
-
-    return root_agent
+@pytest.fixture(scope="module")
+def root_agent():
+    repository = Mock(spec=JobRepository)
+    repository.get_by_id.return_value = None
+    repository.search.return_value = []
+    factory = Mock(return_value=repository)
+    agents_dir = Path(__file__).resolve().parents[1] / "agents"
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("ADK_DISABLE_LOAD_DOTENV", "1")
+        patch.setattr("job_intelligence.repository.create_job_repository", factory)
+        agent = AgentLoader(agents_dir=str(agents_dir)).load_agent("job_intelligence")
+    factory.assert_called_once_with()
+    return agent
 
 
 def test_agent_registers_get_job_and_search_jobs(root_agent):
     assert root_agent.name == "job_intelligence"
     assert [tool.__name__ for tool in root_agent.tools] == ["get_job", "search_jobs"]
+    get_job, search_jobs = root_agent.tools
+    assert get_job("JOB-999") == {"job": None}
+    assert search_jobs() == {"count": 0, "jobs": []}
 
 
 @pytest.mark.parametrize(
@@ -38,8 +52,8 @@ def test_agent_registers_get_job_and_search_jobs(root_agent):
         (" ", None),
     ],
 )
-def test_get_job_tool_returns_json(fixture_repository, job_id, expected):
-    get_job = build_get_job_tool(fixture_repository)
+def test_get_job_tool_returns_json(job_repository, job_id, expected):
+    get_job = build_get_job_tool(job_repository)
     result = get_job(job_id)
     assert json.loads(json.dumps(result)) == {"job": expected}
 
@@ -56,8 +70,8 @@ def tool_context(root_agent):
     )
 
 
-def test_adk_function_tool_preserves_lookup_contract(fixture_repository, tool_context):
-    get_job = build_get_job_tool(fixture_repository)
+def test_adk_function_tool_preserves_lookup_contract(job_repository, tool_context):
+    get_job = build_get_job_tool(job_repository)
     tool = FunctionTool(get_job)
     declaration = tool._get_declaration()
     assert declaration.name == "get_job"
@@ -71,8 +85,8 @@ def test_adk_function_tool_preserves_lookup_contract(fixture_repository, tool_co
     assert result == get_job("JOB-001")
 
 
-def test_adk_function_tool_search_contract(fixture_repository, tool_context):
-    search_jobs = build_search_jobs_tool(fixture_repository)
+def test_adk_function_tool_search_contract(job_repository, sample_jobs, tool_context):
+    search_jobs = build_search_jobs_tool(job_repository)
     tool = FunctionTool(search_jobs)
     declaration = tool._get_declaration()
     assert declaration.name == "search_jobs"
@@ -87,6 +101,7 @@ def test_adk_function_tool_search_contract(fixture_repository, tool_context):
         "limit": ("integer", 10),
     }
 
+    job_repository.search.return_value = [sample_jobs[1]]
     result = asyncio.run(
         tool.run_async(
             args={"keywords": "analyst", "location": "REMOTE"},
@@ -105,11 +120,13 @@ def test_adk_function_tool_search_contract(fixture_repository, tool_context):
             }
         ],
     }
+    job_repository.search.assert_called_once_with(("analyst",), "remote", 10)
+    job_repository.search.return_value = list(sample_jobs)
     assert asyncio.run(tool.run_async(args={}, tool_context=tool_context))["count"] == 2
 
 
-def test_adk_search_returns_validation_error(fixture_repository, tool_context):
-    search_jobs = build_search_jobs_tool(fixture_repository)
+def test_adk_search_returns_validation_error(job_repository, tool_context):
+    search_jobs = build_search_jobs_tool(job_repository)
     result = asyncio.run(
         FunctionTool(search_jobs).run_async(
             args={"limit": 21}, tool_context=tool_context

@@ -4,30 +4,22 @@
 
 `job-intelligence-agent` answers conversational questions about job records.
 `agentic-job-harvester` owns ingestion, normalization, BigQuery persistence, and
-embeddings. Lookup and search default to a read-only BigQuery connection to the
-Harvester catalog. Developers and tests select the local fixture explicitly for
-offline use.
+embeddings. Lookup and search use a read-only BigQuery connection to the
+Harvester catalog.
 
 ## Lookup flow
 
 1. ADK discovers `root_agent` in `agents/job_intelligence/agent.py`. That module
-   selects the repository at startup and shares it across both tools.
+   constructs the BigQuery repository at startup and shares it across both tools.
 2. The tool delegates to the application lookup in `jobs.py` and returns an object
    with a `job` key. Its value is a job record or `null` for a blank or unknown ID.
 3. The application trims surrounding whitespace and uses the read-only
-   `JobRepository.get_by_id` protocol. IDs are case-sensitive. The fixture adapter
-   loads bundled JSON once per repository instance, indexes it by ID, and returns
-   job records that include `job_url`. It accepts the original fixture fields and
-   maps exported fields such as `jobId`, `companyName`, `jobUrl`, and
-   `descriptionText` to the domain model.
+   `JobRepository.get_by_id` protocol. IDs are case-sensitive.
 
-The application and fixture adapter can be imported and exercised without ADK.
-
-`JOB_REPOSITORY_BACKEND=fixture` bypasses BigQuery configuration and credentials.
-In BigQuery mode, missing configuration or unavailable Application Default
-Credentials fail startup. Token refresh and table permissions are checked at
-query time. Query failures return safe errors through the tools and keep the
-selected backend.
+Missing configuration or unavailable Application Default Credentials fail startup.
+Token refresh and table permissions are checked at query time. Query failures
+return safe errors through the tools. Offline tests inject repository or client
+mocks through the existing boundaries.
 
 ## Search flow
 
@@ -44,10 +36,9 @@ and a `jobs` array with each job's `job_id`, `title`, `company`, `location`, and
 `job_url`. No matches returns `{"count": 0, "jobs": []}`. Invalid limits return
 an error with `error_code` set to `invalid_limit`.
 
-The fixture adapter searches its in-memory catalog. BigQuery applies filters,
-ordering, and the result limit in SQL. Fixture matching uses Python `casefold()`.
-BigQuery also applies NFC normalization, so canonically equivalent spellings can
-match there even when they differ in fixture mode.
+BigQuery applies filters, ordering, and the result limit in SQL. Text matching
+uses case folding and NFC normalization so canonically equivalent spellings can
+match.
 
 ## Read-only BigQuery adapter
 

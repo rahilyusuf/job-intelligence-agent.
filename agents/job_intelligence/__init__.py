@@ -1,1 +1,1 @@
-"""Job intelligence agent and its fixture-backed lookup."""
+"""Job intelligence agent backed by the Harvester catalog."""

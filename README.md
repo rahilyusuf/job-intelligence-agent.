@@ -1,8 +1,8 @@
 # Job Intelligence Agent
 
 A Google ADK agent for conversational job intelligence. It searches a job catalog
-by keyword and location and looks up records by their exact job IDs. The default
-catalog is read-only BigQuery. The local fixture is for offline development and tests.
+by keyword and location and looks up records by their exact job IDs. The job
+catalog is read-only BigQuery.
 
 ## Set up on Windows
 
@@ -60,11 +60,9 @@ and restart ADK after editing `.env`. [ADK Google Cloud setup](https://adk.dev/g
 ## Use the read-only BigQuery catalog
 
 Add these settings to the `.env` that ADK loads for this agent, then restart it.
-Omitting `JOB_REPOSITORY_BACKEND` selects BigQuery. BigQuery mode requires
-`BQ_PROJECT_ID`, `BQ_DATASET`, `BQ_TABLE`, and `BQ_LOCATION`.
+Startup requires `BQ_PROJECT_ID`, `BQ_DATASET`, `BQ_TABLE`, and `BQ_LOCATION`.
 
 ```dotenv
-JOB_REPOSITORY_BACKEND=bigquery
 BQ_PROJECT_ID=agentic-job-harvester-v2
 BQ_DATASET=job_intelligence
 BQ_TABLE=raw_job_postings
@@ -88,12 +86,7 @@ postings may no longer be open.
 
 Missing configuration or unavailable Application Default Credentials fail startup.
 Token refresh and table permissions are checked when a query runs. A failed query
-returns a safe catalog error and keeps the BigQuery backend selected.
-
-For offline repository development and testing, explicitly set
-`JOB_REPOSITORY_BACKEND=fixture` in the launch environment ADK uses, then restart
-the agent. Fixture mode needs no BigQuery configuration or credentials. Model
-credentials are separate if you use the ADK chat interface.
+returns a safe catalog error.
 
 ## Run locally
 
@@ -145,8 +138,8 @@ types. ADK and Uvicorn control their own diagnostic output separately.
 
 ## Run checks
 
-The test suite uses local fixture data. After dependency setup, it runs offline
-without any API keys.
+After dependency setup, the test suite runs offline with mocked repositories and
+BigQuery clients. It requires neither Google Cloud credentials nor model API keys.
 
 ```powershell
 uv run --locked python -m pytest

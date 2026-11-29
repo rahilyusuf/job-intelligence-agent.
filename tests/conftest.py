@@ -1,39 +1,32 @@
-import json
+from unittest.mock import Mock
 
 import pytest
-
-from job_intelligence import fixture_repository as fixtures
-
-
-@pytest.fixture
-def load_fixture(tmp_path, monkeypatch):
-    path = tmp_path / "jobs.json"
-    monkeypatch.setattr(fixtures, "_FIXTURE_PATH", path)
-
-    def load(records):
-        path.write_text(json.dumps(records), encoding="utf-8")
-        return fixtures.FixtureJobRepository()
-
-    return load
+from job_intelligence.jobs import Job, JobRepository
 
 
 @pytest.fixture
-def fixture_repository(load_fixture):
-    return load_fixture(
-        [
-            {
-                "job_id": "JOB-001",
-                "title": "Python Engineer",
-                "company": "Example Software",
-                "location": "Seattle, WA",
-                "job_url": "https://example.com/jobs/job-001",
-            },
-            {
-                "job_id": "JOB-002",
-                "title": "Data Analyst",
-                "company": "Example Analytics",
-                "location": "Remote",
-                "job_url": "https://example.com/jobs/job-002",
-            },
-        ]
+def sample_jobs():
+    return (
+        Job(
+            job_id="JOB-001",
+            title="Python Engineer",
+            company="Example Software",
+            location="Seattle, WA",
+            job_url="https://example.com/jobs/job-001",
+        ),
+        Job(
+            job_id="JOB-002",
+            title="Data Analyst",
+            company="Example Analytics",
+            location="Remote",
+            job_url="https://example.com/jobs/job-002",
+        ),
     )
+
+
+@pytest.fixture
+def job_repository(sample_jobs):
+    repository = Mock(spec=JobRepository)
+    repository.get_by_id.side_effect = {job.job_id: job for job in sample_jobs}.get
+    repository.search.return_value = list(sample_jobs)
+    return repository

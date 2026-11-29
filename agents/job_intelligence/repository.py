@@ -1,20 +1,12 @@
-"""Choose the repository at agent startup."""
+"""Configure the BigQuery repository at agent startup."""
 
 import os
 
-from .fixture_repository import FixtureJobRepository
+from .bigquery_repository import BigQueryJobRepository
 from .jobs import JobRepository, RepositoryQueryError
 
 
 def create_job_repository() -> JobRepository:
-    backend = os.getenv("JOB_REPOSITORY_BACKEND", "bigquery").strip().lower()
-    if backend == "fixture":
-        return FixtureJobRepository()
-    if backend != "bigquery":
-        raise ValueError("JOB_REPOSITORY_BACKEND must be 'fixture' or 'bigquery'.")
-
-    from .bigquery_repository import BigQueryJobRepository
-
     try:
         return BigQueryJobRepository(
             project=os.getenv("BQ_PROJECT_ID", ""),

@@ -219,13 +219,13 @@ def test_failure_is_sanitized_and_reraised(
     ],
 )
 def test_search_logs_sanitized_outcome(
-    monkeypatch, capsys, load_fixture, keywords, limit, outcome, severity
+    monkeypatch, capsys, job_repository, keywords, limit, outcome, severity
 ):
-    repository = load_fixture([asdict(_SENSITIVE_JOB)])
+    job_repository.search.return_value = [_SENSITIVE_JOB] if outcome == "found" else []
     monkeypatch.setenv("LOG_FORMAT", "json")
     configure_logging()
 
-    result = build_search_jobs_tool(repository)(keywords, "private-location", limit)
+    result = build_search_jobs_tool(job_repository)(keywords, "private-location", limit)
     output = capsys.readouterr().err
     started, terminal = [json.loads(line) for line in output.splitlines()]
     assert started["event"] == "tool.started"
