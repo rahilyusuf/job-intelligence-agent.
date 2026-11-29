@@ -4,8 +4,9 @@
 
 `job-intelligence-agent` answers conversational questions about job records.
 `agentic-job-harvester` owns ingestion, normalization, BigQuery persistence, and
-embeddings. Lookup and search use either the default fixture or a read-only
-connection to the Harvester catalog.
+embeddings. Lookup and search default to a read-only BigQuery connection to the
+Harvester catalog. Developers and tests select the local fixture explicitly for
+offline use.
 
 ## Lookup flow
 
@@ -21,6 +22,12 @@ connection to the Harvester catalog.
    `descriptionText` to the domain model.
 
 The application and fixture adapter can be imported and exercised without ADK.
+
+`JOB_REPOSITORY_BACKEND=fixture` bypasses BigQuery configuration and credentials.
+In BigQuery mode, missing configuration or unavailable Application Default
+Credentials fail startup. Token refresh and table permissions are checked at
+query time. Query failures return safe errors through the tools and keep the
+selected backend.
 
 ## Search flow
 

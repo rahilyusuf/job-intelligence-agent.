@@ -2,7 +2,7 @@
 
 A Google ADK agent for conversational job intelligence. It searches a job catalog
 by keyword and location and looks up records by their exact job IDs. The default
-catalog is the local fixture.
+catalog is read-only BigQuery. The local fixture is for offline development and tests.
 
 ## Set up on Windows
 
@@ -60,7 +60,8 @@ and restart ADK after editing `.env`. [ADK Google Cloud setup](https://adk.dev/g
 ## Use the read-only BigQuery catalog
 
 Add these settings to the `.env` that ADK loads for this agent, then restart it.
-Set `JOB_REPOSITORY_BACKEND=fixture` or omit that setting to use the local catalog.
+Omitting `JOB_REPOSITORY_BACKEND` selects BigQuery. BigQuery mode requires
+`BQ_PROJECT_ID`, `BQ_DATASET`, `BQ_TABLE`, and `BQ_LOCATION`.
 
 ```dotenv
 JOB_REPOSITORY_BACKEND=bigquery
@@ -84,6 +85,15 @@ The default query budget is 20 MiB in bytes billed and the default timeout is
 10 seconds. Broad text searches can scan retained partitions even when few
 results are returned. A query over budget returns a safe catalog error. Stored
 postings may no longer be open.
+
+Missing configuration or unavailable Application Default Credentials fail startup.
+Token refresh and table permissions are checked when a query runs. A failed query
+returns a safe catalog error and keeps the BigQuery backend selected.
+
+For offline repository development and testing, explicitly set
+`JOB_REPOSITORY_BACKEND=fixture` in the launch environment ADK uses, then restart
+the agent. Fixture mode needs no BigQuery configuration or credentials. Model
+credentials are separate if you use the ADK chat interface.
 
 ## Run locally
 
