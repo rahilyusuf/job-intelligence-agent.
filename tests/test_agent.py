@@ -1,13 +1,17 @@
+import asyncio
 import json
 
 import pytest
+from google.adk.agents.invocation_context import InvocationContext
+from google.adk.sessions import InMemorySessionService, Session
+from google.adk.tools import FunctionTool, ToolContext
 from job_intelligence.agent import root_agent
+from job_intelligence.tools import build_get_job_tool, build_search_jobs_tool
 
 
-def test_agent_registers_get_job():
+def test_agent_registers_get_job_and_search_jobs():
     assert root_agent.name == "job_intelligence"
-    (tool,) = root_agent.tools
-    assert tool.__name__ == "get_job"
+    assert [tool.__name__ for tool in root_agent.tools] == ["get_job", "search_jobs"]
 
 
 @pytest.mark.parametrize(
@@ -27,7 +31,84 @@ def test_agent_registers_get_job():
         (" ", None),
     ],
 )
-def test_get_job_tool_returns_json(job_id, expected):
-    (tool,) = root_agent.tools
-    result = tool(job_id)
+def test_get_job_tool_returns_json(fixture_repository, job_id, expected):
+    get_job = build_get_job_tool(fixture_repository)
+    result = get_job(job_id)
     assert json.loads(json.dumps(result)) == {"job": expected}
+
+
+@pytest.fixture
+def tool_context():
+    return ToolContext(
+        InvocationContext(
+            agent=root_agent,
+            invocation_id="offline-test",
+            session=Session(id="offline", app_name=root_agent.name, user_id="test"),
+            session_service=InMemorySessionService(),
+        )
+    )
+
+
+def test_adk_function_tool_preserves_lookup_contract(fixture_repository, tool_context):
+    get_job = build_get_job_tool(fixture_repository)
+    tool = FunctionTool(get_job)
+    declaration = tool._get_declaration()
+    assert declaration.name == "get_job"
+    schema = declaration.parameters_json_schema
+    assert schema["required"] == ["job_id"]
+    assert list(schema["properties"]) == ["job_id"]
+
+    result = asyncio.run(
+        tool.run_async(args={"job_id": "JOB-001"}, tool_context=tool_context)
+    )
+    assert result == get_job("JOB-001")
+
+
+def test_adk_function_tool_search_contract(fixture_repository, tool_context):
+    search_jobs = build_search_jobs_tool(fixture_repository)
+    tool = FunctionTool(search_jobs)
+    declaration = tool._get_declaration()
+    assert declaration.name == "search_jobs"
+    schema = declaration.parameters_json_schema
+    assert not schema.get("required")
+    assert {
+        name: (details["type"], details["default"])
+        for name, details in schema["properties"].items()
+    } == {
+        "keywords": ("string", ""),
+        "location": ("string", ""),
+        "limit": ("integer", 10),
+    }
+
+    result = asyncio.run(
+        tool.run_async(
+            args={"keywords": "analyst", "location": "REMOTE"},
+            tool_context=tool_context,
+        )
+    )
+    assert json.loads(json.dumps(result)) == {
+        "count": 1,
+        "jobs": [
+            {
+                "job_id": "JOB-002",
+                "title": "Data Analyst",
+                "company": "Example Analytics",
+                "location": "Remote",
+                "job_url": "https://example.com/jobs/job-002",
+            }
+        ],
+    }
+    assert asyncio.run(tool.run_async(args={}, tool_context=tool_context))["count"] == 2
+
+
+def test_adk_search_returns_validation_error(fixture_repository, tool_context):
+    search_jobs = build_search_jobs_tool(fixture_repository)
+    result = asyncio.run(
+        FunctionTool(search_jobs).run_async(
+            args={"limit": 21}, tool_context=tool_context
+        )
+    )
+    assert result == {
+        "error_code": "invalid_limit",
+        "error": "limit must be an integer between 1 and 20.",
+    }

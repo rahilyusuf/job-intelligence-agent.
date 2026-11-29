@@ -1,17 +1,35 @@
 import json
+from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 from .jobs import Job
 
 _FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "jobs.json"
 
 
+def _load_job(record: dict[str, Any]) -> Job:
+    if "job_id" in record:
+        return Job(**record)
+    return Job(
+        job_id=record["jobId"],
+        title=record["title"],
+        company=record["companyName"],
+        location=record["location"] or "",
+        job_url=record["jobUrl"],
+        description=record.get("descriptionText"),
+    )
+
+
 class FixtureJobRepository:
     def __init__(self) -> None:
         with _FIXTURE_PATH.open(encoding="utf-8") as fixture:
             records = json.load(fixture)
-        jobs = (Job(**record) for record in records)
+        jobs = (_load_job(record) for record in records)
         self._jobs = {job.job_id: job for job in jobs}
 
     def get_by_id(self, job_id: str) -> Job | None:
         return self._jobs.get(job_id)
+
+    def list_jobs(self) -> Iterable[Job]:
+        return self._jobs.values()

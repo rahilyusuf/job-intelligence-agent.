@@ -41,6 +41,21 @@ Leave `GOOGLE_GENAI_USE_ENTERPRISE=FALSE` for the Developer API. Set
 `JOB_INTELLIGENCE_MODEL` to override the default `gemini-3.5-flash-lite` model.
 Keep the local `.env` out of version control.
 
+## Configure Vertex AI with Google Cloud credentials
+
+For Vertex AI, keep the settings together in the repository-root `.env`.
+ADK loads the nearest `.env` it finds, so an `agents/job_intelligence/.env`
+copied from the Developer API template takes precedence over the root file.
+
+```dotenv
+GOOGLE_GENAI_USE_ENTERPRISE=TRUE
+GOOGLE_CLOUD_PROJECT=your-project-id
+GOOGLE_CLOUD_LOCATION=global
+```
+
+Set up Application Default Credentials with `gcloud auth application-default login`
+and restart ADK after editing `.env`. [ADK Google Cloud setup](https://adk.dev/get-started/google-cloud/)
+
 ## Run locally
 
 Launch the ADK development web UI from the repository root.
@@ -65,6 +80,28 @@ installed CLI entry point through Python. Choose either the web or terminal comm
 uv run --locked python -c 'from google.adk.cli import main; main()' web agents
 uv run --locked python -c 'from google.adk.cli import main; main()' run agents/job_intelligence
 ```
+
+## Application logging
+
+Set these values in the agent's `.env` or in the launch environment. ADK can
+override shell values with those in the agent's `.env`. Restart the process
+after changing settings.
+
+| Setting | Development | Production |
+| --- | --- | --- |
+| `APP_ENV` | `development` | `production` |
+| `LOG_LEVEL` | `DEBUG` | `INFO` |
+| `LOG_FORMAT` | `console` | `json` |
+
+`LOG_LEVEL` accepts `DEBUG`, `INFO`, `WARNING`, `ERROR`, and `CRITICAL` and defaults
+to `INFO`. If `LOG_FORMAT` is unset or invalid, `APP_ENV=production` selects JSON
+and other environments use console output. Both formats write application events
+to stderr in ADK Web and CLI. JSON emits one record per line with `timestamp`
+and `severity` fields for Cloud Logging. Repository timing is visible at `DEBUG`.
+Missing jobs are normal `INFO` outcomes.
+
+Application records contain operation metadata and sanitized failure codes and
+types. ADK and Uvicorn control their own diagnostic output separately.
 
 ## Run checks
 
