@@ -20,7 +20,7 @@ def build_get_job_tool(
     repository: JobRepository,
 ) -> Callable[[str], dict[str, dict[str, str] | None]]:
     def get_job(job_id: str) -> dict[str, dict[str, str] | None]:
-        """Look up a job by its case-sensitive ID, such as JOB-001.
+        """Look up a job by its case-sensitive ID.
 
         Args:
             job_id: The exact job ID to look up.
@@ -116,7 +116,7 @@ def build_search_jobs_tool(
             extra={
                 **tool,
                 "status": "success",
-                "outcome": "found" if results else "not_found",
+                "outcome": "found" if results else "no_matches",
                 "duration_ms": elapsed_ms(start_ns),
             },
         )

@@ -214,7 +214,7 @@ def test_failure_is_sanitized_and_reraised(
     ("keywords", "limit", "outcome", "severity"),
     [
         ("private-description", 1, "found", "INFO"),
-        ("private-missing-term", 1, "not_found", "INFO"),
+        ("private-missing-term", 1, "no_matches", "INFO"),
         ("private-description", 21, "invalid_limit", "WARNING"),
     ],
 )

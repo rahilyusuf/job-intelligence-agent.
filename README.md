@@ -1,7 +1,7 @@
 # Job Intelligence Agent
 
-A Google ADK agent for conversational job intelligence. The Sprint 0 agent looks up
-synthetic jobs by ID from a local fixture. Use `JOB-001` to try the lookup.
+A Google ADK agent for conversational job intelligence. It searches a local job
+catalog by keyword and location and looks up records by their exact job IDs.
 
 ## Set up on Windows
 
@@ -65,7 +65,8 @@ uv run --locked adk web agents
 ```
 
 Open [the local ADK UI](http://localhost:8000), select `job_intelligence`, and ask
-“What is job JOB-001?”
+“Find architect jobs in London and show their job IDs.” Then ask for a specific
+job using one of the returned IDs.
 
 For the terminal interface, run the following command and enter `exit` when done.
 
