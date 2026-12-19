@@ -1,6 +1,8 @@
 from collections.abc import Callable
 from time import perf_counter_ns
 
+from google.adk.tools import ToolContext
+
 from .jobs import (
     InvalidSearchLimit,
     Job,
@@ -10,6 +12,8 @@ from .jobs import (
 )
 from .jobs import search_jobs as search_repository_jobs
 from .logging_config import elapsed_ms, logger, safe_exception_type
+
+SEARCH_LIMIT_REACHED = "temp:search_limit_reached"
 
 
 def _job_result(job: Job) -> dict[str, str]:
@@ -75,19 +79,31 @@ def build_search_jobs_tool(
     repository: JobRepository,
 ) -> Callable[..., dict[str, int | str | list[dict[str, str]]]]:
     def search_jobs(
-        keywords: str = "", location: str = "", limit: int = 10
+        keywords: str = "",
+        location: str = "",
+        limit: int = 10,
+        tool_context: ToolContext | None = None,
     ) -> dict[str, int | str | list[dict[str, str]]]:
         """Find jobs in the catalog by keywords and location.
 
         Args:
-            keywords: Space-separated terms. Each must appear in the title or description.
-            location: Optional location substring, such as Seattle or Remote.
-            limit: Maximum number of results, from 1 to 20.
+            keywords: Essential role and technology terms, separated by spaces.
+                All terms must match the title or description. Omit location and
+                experience requirements. Leave empty for browsing.
+            location: One location substring, such as Riyadh or Remote. Leave
+                empty if the user did not specify a location.
+            limit: Use 20 for 'all' or any count above 20. Otherwise use the
+                requested count from 1 to 20, defaulting to 10 when unspecified.
 
         Returns:
-            The jobs and their returned count, or an error for an invalid limit.
+            Jobs in catalog order and their returned count, not a total match
+            count. A result at the limit may be incomplete. Years of experience
+            are not verified. Invalid limits and query failures return error_code
+            and a safe error message.
         """
         tool = {"tool": "search_jobs"}
+        if tool_context is not None:
+            tool_context.state[SEARCH_LIMIT_REACHED] = False
         start_ns = perf_counter_ns()
         logger.info("tool.started", extra=tool)
         try:
@@ -130,6 +146,8 @@ def build_search_jobs_tool(
                 "duration_ms": elapsed_ms(start_ns),
             },
         )
+        if tool_context is not None:
+            tool_context.state[SEARCH_LIMIT_REACHED] = len(results) == limit
         return {"count": len(results), "jobs": results}
 
     return search_jobs
