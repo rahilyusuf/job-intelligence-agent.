@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "A Google ADK agent for conversational job intelligence"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
-dependencies = ["google-adk>=2.15.0,<2.16.0"]
+dependencies = ["google-adk>=2.15.0,<2.16.0", "google-cloud-bigquery>=3.47,<4"]
 
 [dependency-groups]
 dev = ["pytest", "ruff"]
